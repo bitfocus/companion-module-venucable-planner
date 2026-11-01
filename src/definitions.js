@@ -28,7 +28,7 @@ export const SCREEN_MESSAGES = ['WRAP UP', 'STRETCH', 'STAND BY']
 export function actions(self) {
 	const warn = () => self.log('warn', 'VenuCable is not connected - switch it on in VenuCable: Projects → Stream Deck')
 	const send = (a, extra) => () => {
-		if (!self.link.send(a, extra)) warn()
+		if (!self.link?.send(a, extra)) warn()
 	}
 	return {
 		add_kit: {
@@ -290,14 +290,14 @@ export function actions(self) {
 }
 
 export function feedbacks(self) {
-	const st = () => self.link.state
+	const st = () => self.link?.state
 	return {
 		connected: {
 			type: 'boolean',
 			name: 'VenuCable is connected',
 			defaultStyle: { bgcolor: GREEN, color: BLACK },
 			options: [],
-			callback: () => self.link.connected && !!st(),
+			callback: () => !!self.link?.connected && !!st(),
 		},
 		checks: {
 			type: 'boolean',

@@ -28,9 +28,14 @@ export const roomOf = (key) =>
 		.update('venucable-link:' + normalKey(key))
 		.digest('hex')
 
-// The show-timer page for this key, on the same site as the relay.
+// The show-timer page for this key, on the same site as the relay ('' if the relay address isn't one).
 export function timerUrl(key, relay = RELAY_URL) {
-	const u = new URL(relay)
+	let u
+	try {
+		u = new URL(relay)
+	} catch {
+		return ''
+	}
 	u.protocol = u.protocol === 'ws:' ? 'http:' : 'https:'
 	u.pathname = '/timer'
 	u.search = ''
@@ -73,7 +78,7 @@ export class RelayLink extends EventEmitter {
 		ws.on('open', () => {
 			this.open = true
 			this.tries = 0
-			this.emit('relay', true)
+			this.#relay(true)
 			this.#beat()
 		})
 		ws.on('message', (data) => {
@@ -116,7 +121,8 @@ export class RelayLink extends EventEmitter {
 			this.open = false
 			if (this.app) this.#lostApp()
 			this.app = false
-			if (was) this.emit('relay', false)
+			// Said once, whether the relay dropped or was never reached (no internet, or blocked).
+			if (was || this.relayUp !== false) this.#relay(false)
 			if (code === REPLACED) {
 				// Another Companion uses this key. Don't fight it: wait for a settings change.
 				this.stopped = true
@@ -129,6 +135,13 @@ export class RelayLink extends EventEmitter {
 			this.#retry()
 		})
 		ws.on('error', () => {}) // 'close' follows
+	}
+
+	// Tell the instance when the relay comes or goes (only on a change).
+	#relay(up) {
+		if (this.relayUp === up) return
+		this.relayUp = up
+		this.emit('relay', up)
 	}
 
 	// No internet, or the relay restarted: try again after 2s, doubling to 30s.

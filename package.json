@@ -1,6 +1,6 @@
 {
 	"name": "companion-module-venucable-planner",
-	"version": "1.7.1",
+	"version": "1.7.2",
 	"description": "Bitfocus Companion module for VenuCable: add kit to the plan and run the live running order from a Stream Deck",
 	"type": "module",
 	"main": "src/main.js",

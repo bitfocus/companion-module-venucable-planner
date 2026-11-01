@@ -52,6 +52,7 @@ test('pairing keys and the show-timer room match the relay', async () => {
 	assert.equal(roomOf(KEY), '074f38f11839b4fdc5afb79dbc9d7abcbf66d2cd1a82d0d7f5d0c1f85b93325c')
 	assert.match(timerUrl(KEY), /^https:\/\/app\.venucable\.com\/timer\?room=[0-9a-f]{64}$/)
 	assert.match(timerUrl(KEY, 'ws://127.0.0.1:8787/link'), /^http:\/\/127\.0\.0\.1:8787\/timer\?room=/)
+	assert.equal(timerUrl(KEY, 'app.venucable.com/link'), '', 'not an address')
 })
 
 test('no key: says so and connects to nothing', async () => {
@@ -128,4 +129,17 @@ test('a key the relay turns down, or another Companion taking over, stops retryi
 	assert.equal(relay.seen.length, 1, 'no retry')
 	await link.stop()
 	await relay.close()
+})
+
+test('no internet (the relay never answers): says so once, and keeps trying', async () => {
+	// Nothing listens on this port, so every attempt fails before it opens.
+	const link = new RelayLink({ key: KEY, url: `ws://127.0.0.1:${PORT + 1}/link` })
+	const seen = []
+	link.on('relay', (up) => seen.push(up))
+	link.start()
+	// The first retry comes after 2s: wait until it has failed too.
+	for (let t = 0; t < 60 && link.tries < 2; t++) await sleep(100)
+	assert.deepEqual(seen, [false], 'reported down once, not on every retry')
+	assert.ok(link.tries >= 2, 'still retrying')
+	await link.stop()
 })

@@ -315,6 +315,24 @@ test('more time, hold, lock and save on the keys', async () => {
 	await m.destroy()
 })
 
+test('a mistyped relay address says so, and the clock keeps going', async () => {
+	const m = globalThis.__instance
+	await m.init({ mode: 'relay', key: 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXYZ', relay: 'app.venucable.com/link' })
+	assert.deepEqual(m.calls.status.at(-1), ['bad_config', 'Relay address must start with wss:// (or leave it empty)'])
+	m.calls.vars.clock = ''
+	await sleep(1100)
+	assert.match(m.calls.vars.clock, /^\d\d:\d\d:\d\d$/, 'the clock still ticks')
+	// Keys do nothing (with a warning) rather than fail.
+	assert.doesNotThrow(() => m.actionDefs.live_go.callback({ options: {} }))
+	assert.doesNotThrow(() => m.actionDefs.screen_message.callback({ options: { text: 'WRAP UP', mode: 'toggle' } }))
+	assert.equal(m.feedbackDefs.connected.callback({ options: {} }), false)
+	// A settings change rebuilds the presets (they carry the connection's name).
+	const before = m.presetDefs
+	await m.configUpdated({ mode: 'relay', key: '' })
+	assert.notEqual(m.presetDefs, before)
+	await m.destroy()
+})
+
 test('a port already in use is reported, not a crash', async () => {
 	const blocker = new (await import('ws')).WebSocketServer({ host: '127.0.0.1', port: PORT + 2 })
 	await new Promise((r) => blocker.once('listening', r))

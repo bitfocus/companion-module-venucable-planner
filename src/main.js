@@ -2,6 +2,7 @@ import { InstanceBase, InstanceStatus, runEntrypoint } from '@companion-module/b
 import { VenuCableLink, DEFAULT_PORT, fmtClock, fmtLate, fmtTime, liveNow } from './link.js'
 import { RelayLink, RELAY_URL, validKey, timerUrl } from './relay.js'
 import { actions, feedbacks, variables, presets, KIT_SLOTS } from './definitions.js'
+import { UpgradeScripts } from './upgrades.js'
 
 class VenuCableInstance extends InstanceBase {
 	async init(config) {
@@ -10,9 +11,10 @@ class VenuCableInstance extends InstanceBase {
 		this.setFeedbackDefinitions(feedbacks(this))
 		this.setVariableDefinitions(variables())
 		this.setPresetDefinitions(presets(this))
-		await this.startLink()
-		// The running-order countdown ticks here, so VenuCable only sends changes.
+		// The clock and the running-order countdown tick here, so VenuCable only sends changes.
+		// Started first, so a link that fails to start can't stop them.
 		this.timer = setInterval(() => this.tick(), 1000)
+		await this.startLink()
 	}
 
 	async destroy() {
@@ -22,11 +24,13 @@ class VenuCableInstance extends InstanceBase {
 
 	async configUpdated(config) {
 		this.config = config
+		// Presets carry the connection's name in their text: rebuilt, so a renamed connection's
+		// new presets point at the new name.
+		this.setPresetDefinitions(presets(this))
 		await this.startLink()
 	}
 
 	getConfigFields() {
-		const local = (o) => o.mode === 'local'
 		return [
 			{
 				type: 'static-text',
@@ -55,7 +59,7 @@ class VenuCableInstance extends InstanceBase {
 				label: 'Pairing key (from VenuCable: Projects → Stream Deck)',
 				width: 8,
 				default: '',
-				isVisible: (o) => o.mode !== 'local',
+				isVisibleExpression: "$(options:mode) != 'local'",
 			},
 			{
 				type: 'number',
@@ -67,7 +71,7 @@ class VenuCableInstance extends InstanceBase {
 				default: DEFAULT_PORT,
 				min: 1024,
 				max: 65535,
-				isVisible: local,
+				isVisibleExpression: "$(options:mode) == 'local'",
 			},
 			{
 				type: 'number',
@@ -87,7 +91,7 @@ class VenuCableInstance extends InstanceBase {
 				tooltip: 'Comma-separated, e.g. http://localhost:8765. app.venucable.com is always allowed.',
 				width: 8,
 				default: '',
-				isVisible: local,
+				isVisibleExpression: "$(options:mode) == 'local'",
 			},
 			{
 				type: 'textinput',
@@ -96,7 +100,7 @@ class VenuCableInstance extends InstanceBase {
 				tooltip: `Leave empty for ${RELAY_URL}.`,
 				width: 8,
 				default: '',
-				isVisible: (o) => o.mode !== 'local',
+				isVisibleExpression: "$(options:mode) != 'local'",
 			},
 		]
 	}
@@ -122,6 +126,21 @@ class VenuCableInstance extends InstanceBase {
 				this.updateStatus(InstanceStatus.ConnectionFailure, msg)
 			})
 		} else {
+			// The relay address (testing only) must be a WebSocket address, or nothing can connect.
+			let ok = false
+			try {
+				ok = ['ws:', 'wss:'].includes(new URL(this.relayUrl()).protocol)
+			} catch {
+				/* not an address at all */
+			}
+			if (!ok) {
+				const msg = 'Relay address must start with wss:// (or leave it empty)'
+				this.log('error', msg)
+				this.updateStatus(InstanceStatus.BadConfig, msg)
+				this.link = null
+				this.refresh()
+				return
+			}
 			this.link = new RelayLink({ key: this.config?.key, url: this.relayUrl() })
 			this.link.on('relay', (up) =>
 				up ? waiting() : this.updateStatus(InstanceStatus.Disconnected, "Can't reach VenuCable - retrying"),
@@ -183,11 +202,11 @@ class VenuCableInstance extends InstanceBase {
 			.slice(0, 120)
 		const cur = this.link?.state?.screen?.msg || ''
 		const same = !!cur && cur.toUpperCase() === msg.toUpperCase()
-		return this.link.send('screen-msg', { msg: mode === 'clear' || (mode === 'toggle' && same) ? '' : msg })
+		return this.link?.send('screen-msg', { msg: mode === 'clear' || (mode === 'toggle' && same) ? '' : msg })
 	}
 	screenBlank(mode = 'toggle') {
 		const blank = !!this.link?.state?.screen?.blank
-		return this.link.send('screen-blank', { blank: mode === 'toggle' ? !blank : mode === 'on' })
+		return this.link?.send('screen-blank', { blank: mode === 'toggle' ? !blank : mode === 'on' })
 	}
 
 	liveNow() {
@@ -294,4 +313,4 @@ class VenuCableInstance extends InstanceBase {
 	}
 }
 
-runEntrypoint(VenuCableInstance, [])
+runEntrypoint(VenuCableInstance, UpgradeScripts)

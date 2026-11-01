@@ -108,3 +108,9 @@ test('the Stream Deck + XL pages use real presets, actions and feedbacks', async
 		assert.ok(keys >= 20, `${file}: ${keys} keys`)
 	}
 })
+
+test('config fields show and hide by expression, not the deprecated isVisible function', async () => {
+	const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
+	assert.equal(/isVisible\s*:/.test(src), false)
+	assert.equal((src.match(/isVisibleExpression:/g) || []).length, 4)
+})
